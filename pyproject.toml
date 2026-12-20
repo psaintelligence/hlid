@@ -1,92 +1,69 @@
 [build-system]
-build-backend = "pdm.backend"
-requires = ["pdm-backend"]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
 
+[tool.hatch.version]
+path = "src/hlid/__init__.py"
 
-# ===
+[tool.hatch.build.targets.wheel]
+packages = ["src/hlid"]
+
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { file = "src/hlid/__init__.py" }]
+exclude-newer = "14 days ago"
+
 [project]
-
-authors = [{name="Nicholas de Jong", email="ndejong@threatpatrols.com"}]
+name = "hlid"
+dynamic = ["version"]
+description = "HLID: a Human Lexicographically (sortable) Identifier"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [{ name = "Nicholas de Jong", email = "ndejong@psaintelligence.com" }]
+keywords = ["HLID", "UUID", "ULID", "Sortable"]
 classifiers = [
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
 ]
-dependencies = [
-    "typing>=3.0"
-]
-description = "HLID: a Human Lexicographically (sortable) Identifier"
-license = {text = "MIT" }
-name = "hlid"
-requires-python = ">=3.8,<4"
-version = "0.2.2"
-readme = "README.md"
-keywords = ["HLID", "UUID", "ULID", "Sortable"]
+dependencies = []
 
 [project.urls]
-"Bug Tracker" = "https://github.com/threatpatrols/hlid/issues"
-Documentation = "https://github.com/threatpatrols/hlid"
-Homepage = "https://pypi.python.org/pypi/hlid/"
-Repository = "https://github.com/threatpatrols/hlid"
+Homepage = "https://github.com/psaintelligence/hlid"
+Repository = "https://github.com/psaintelligence/hlid"
+Documentation = "https://psaintelligence.github.io/hlid/"
+"Bug Tracker" = "https://github.com/psaintelligence/hlid/issues"
 
-
-# ===
-[tool.slap]
-typed = true
-release.branch = "dev"
-
-[tool.slap.test]
-check = "slap check"
-mypy = "dmypy run src"
-pytest = "pytest tests/ -vv"
-ruff-format = "ruff format --check"
-ruff-lint = "ruff check"
-
-[tool.slap.run]
-format = "ruff format ."
-package-build = """set -e; \
-    slap release --validate \
-    && slap test \
-    && slap publish --dry --build-directory ./dist
-"""
-check-prereqs = """set -e; \
-    uv --help > /dev/null || (echo 'Failed uv prereq!' && exit 1); \
-    pdm --help > /dev/null || (echo 'Failed pdm prereq!' && exit 1); \
-    flit --help > /dev/null || (echo 'Failed flit prereq!' && exit 1); \
-    echo "Prereqs okay."
-"""
-
-
-# ===
-[tool.mypy]
-pretty = true
-warn_redundant_casts = true
-warn_unused_ignores = true
-# exclude = ""
-namespace_packages = true
-show_error_codes = true
-show_error_context = true
-warn_no_return = true
-warn_unreachable = true
-
-
-# ===
-[tool.uv]
-dev-dependencies = [
-  "ruff",
-  "pytest",
-  "mypy",
-  "pytest-asyncio",
-  "types-psutil",
+[dependency-groups]
+dev = [
+    "basedpyright>=1.20.0",
+    "pytest>=8.0.0",
+    "pytest-cov>=5.0.0",
+    "ruff>=0.8.0",
 ]
 
-
-# ===
 [tool.ruff]
+target-version = "py310"
 line-length = 120
 
 [tool.ruff.lint]
-ignore = ["E501"]
+select = ["E", "W", "F", "I", "B", "C4", "UP", "SIM"]
 
-[tool.ruff.lint.per-file-ignores]
-"tests/**.py" = ["F401"]  # F401 module imported but unused
+[tool.ruff.lint.isort]
+known-first-party = ["hlid"]
+
+[tool.basedpyright]
+pythonVersion = "3.10"
+typeCheckingMode = "strict"
+include = ["src/hlid", "tests"]
+exclude = ["**/node_modules", "**/__pycache__", "venv", ".venv"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

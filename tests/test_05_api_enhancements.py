@@ -7,8 +7,8 @@ import pytest
 from hlid import HLID
 
 
-def test_user_data_property():
-    """Test that user_data property extracts the correct value"""
+def test_user_data_property() -> None:
+    """Test that user_data property extracts the correct value."""
     hlid = HLID(user_data="ff")
     assert hlid.user_data == "ff"
 
@@ -19,15 +19,15 @@ def test_user_data_property():
     assert hlid3.user_data == "00"
 
 
-def test_user_data_property_from_existing():
-    """Test extracting user_data from existing HLID string"""
+def test_user_data_property_from_existing() -> None:
+    """Test extracting user_data from existing HLID string."""
     test_value = "20250101-1234-5678-00ff-1234567890ab"
     hlid = HLID(test_value)
     assert hlid.user_data == "ff"
 
 
-def test_comparison_operators_sorting():
-    """Test that HLIDs can be sorted chronologically"""
+def test_comparison_operators_sorting() -> None:
+    """Test that HLIDs can be sorted chronologically."""
     time.sleep(0.001)
     hlid1 = HLID()
     time.sleep(0.001)
@@ -54,8 +54,8 @@ def test_comparison_operators_sorting():
     assert hlid3 >= hlid3
 
 
-def test_comparison_operators_with_list_sort():
-    """Test that HLIDs can be sorted in a list"""
+def test_comparison_operators_with_list_sort() -> None:
+    """Test that HLIDs can be sorted in a list."""
     time.sleep(0.001)
     hlid1 = HLID()
     time.sleep(0.001)
@@ -75,11 +75,10 @@ def test_comparison_operators_with_list_sort():
     assert sorted_hlids[2] == hlid3
 
 
-def test_comparison_with_non_hlid():
-    """Test that comparison with non-HLID returns NotImplemented"""
+def test_comparison_with_non_hlid() -> None:
+    """Test that comparison with non-HLID raises TypeError."""
     hlid = HLID()
 
-    # These should raise TypeError
     with pytest.raises(TypeError):
         _ = hlid < "string"
 
@@ -89,9 +88,12 @@ def test_comparison_with_non_hlid():
     with pytest.raises(TypeError):
         _ = hlid <= None
 
+    with pytest.raises(TypeError):
+        _ = hlid >= object()
 
-def test_from_datetime_basic():
-    """Test creating HLID from a specific datetime"""
+
+def test_from_datetime_basic() -> None:
+    """Test creating HLID from a specific datetime."""
     dt = datetime(2024, 11, 5, 11, 8, 52, 0, tzinfo=timezone.utc)
     hlid = HLID.from_datetime(dt)
 
@@ -104,8 +106,8 @@ def test_from_datetime_basic():
     assert hlid.datetime.second == 52
 
 
-def test_from_datetime_with_microseconds():
-    """Test creating HLID from datetime with microseconds"""
+def test_from_datetime_with_microseconds() -> None:
+    """Test creating HLID from datetime with microseconds."""
     # 520000 microseconds = 5200 tenths of milliseconds
     dt = datetime(2024, 11, 5, 11, 8, 52, 520000, tzinfo=timezone.utc)
     hlid = HLID.from_datetime(dt)
@@ -113,8 +115,8 @@ def test_from_datetime_with_microseconds():
     assert hlid.datetime.microsecond == 520000
 
 
-def test_from_datetime_with_user_data():
-    """Test creating HLID from datetime with custom user_data"""
+def test_from_datetime_with_user_data() -> None:
+    """Test creating HLID from datetime with custom user_data."""
     dt = datetime(2024, 11, 5, 11, 8, 52, 0, tzinfo=timezone.utc)
     hlid = HLID.from_datetime(dt, user_data="ff")
 
@@ -122,8 +124,8 @@ def test_from_datetime_with_user_data():
     assert hlid.datetime == dt
 
 
-def test_from_datetime_with_secret():
-    """Test creating signed HLID from datetime"""
+def test_from_datetime_with_secret() -> None:
+    """Test creating signed HLID from datetime."""
     dt = datetime(2024, 11, 5, 11, 8, 52, 0, tzinfo=timezone.utc)
     secret = uuid.uuid4().hex
 
@@ -134,8 +136,8 @@ def test_from_datetime_with_secret():
     assert hlid.hex == hlid2.hex
 
 
-def test_from_datetime_no_timezone():
-    """Test that from_datetime requires timezone info"""
+def test_from_datetime_no_timezone() -> None:
+    """Test that from_datetime requires timezone info."""
     dt = datetime(2024, 11, 5, 11, 8, 52, 0)  # No timezone
 
     with pytest.raises(ValueError) as e_info:
@@ -144,12 +146,9 @@ def test_from_datetime_no_timezone():
     assert "timezone information" in str(e_info.value)
 
 
-def test_from_datetime_converts_to_utc():
-    """Test that non-UTC timezones are converted to UTC"""
-    # Create datetime in UTC+5
-    from datetime import timezone as tz
-
-    utc_plus_5 = tz(timedelta(hours=5))
+def test_from_datetime_converts_to_utc() -> None:
+    """Test that non-UTC timezones are converted to UTC."""
+    utc_plus_5 = timezone(timedelta(hours=5))
     dt_plus_5 = datetime(2024, 11, 5, 16, 8, 52, 0, tzinfo=utc_plus_5)
 
     hlid = HLID.from_datetime(dt_plus_5)
@@ -160,8 +159,8 @@ def test_from_datetime_converts_to_utc():
     assert hlid.datetime.tzinfo == timezone.utc
 
 
-def test_from_datetime_roundtrip():
-    """Test that datetime roundtrips correctly through from_datetime"""
+def test_from_datetime_roundtrip() -> None:
+    """Test that datetime roundtrips correctly through from_datetime."""
     original_dt = datetime(2024, 11, 5, 11, 8, 52, 520000, tzinfo=timezone.utc)
 
     hlid = HLID.from_datetime(original_dt)
@@ -170,8 +169,8 @@ def test_from_datetime_roundtrip():
     assert extracted_dt == original_dt
 
 
-def test_from_datetime_ordering():
-    """Test that HLIDs created from_datetime maintain chronological order"""
+def test_from_datetime_ordering() -> None:
+    """Test that HLIDs created from_datetime maintain chronological order."""
     dt1 = datetime(2024, 11, 5, 11, 0, 0, 0, tzinfo=timezone.utc)
     dt2 = datetime(2024, 11, 5, 12, 0, 0, 0, tzinfo=timezone.utc)
     dt3 = datetime(2024, 11, 5, 13, 0, 0, 0, tzinfo=timezone.utc)
@@ -184,8 +183,8 @@ def test_from_datetime_ordering():
     assert sorted([hlid3, hlid1, hlid2]) == [hlid1, hlid2, hlid3]
 
 
-def test_comparison_mixed_signed_unsigned():
-    """Test comparing signed and unsigned HLIDs (should work based on string value)"""
+def test_comparison_mixed_signed_unsigned() -> None:
+    """Test comparing signed and unsigned HLIDs (should work based on string value)."""
     secret = uuid.uuid4().hex
     hlid_unsigned = HLID()
     time.sleep(0.001)

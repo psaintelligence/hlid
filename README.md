@@ -1,78 +1,86 @@
 # HLID: a Human Lexicographically (sortable) Identifier
 
-[![pypi](https://img.shields.io/pypi/v/hlid.svg)](https://pypi.python.org/pypi/hlid/)
-[![python](https://img.shields.io/pypi/pyversions/hlid.svg)](https://github.com/threatpatrols/hlid/)
-[![build tests](https://github.com/threatpatrols/hlid/actions/workflows/build-tests.yml/badge.svg)](https://github.com/threatpatrols/hlid/actions/workflows/build-tests.yml)
-[![license](https://img.shields.io/github/license/threatpatrols/hlid.svg)](https://github.com/threatpatrols/hlid)
+[![pypi](https://img.shields.io/pypi/v/hlid.svg)](https://pypi.org/project/hlid/)
+[![python](https://img.shields.io/pypi/pyversions/hlid.svg)](https://pypi.org/project/hlid/)
+[![project tests](https://github.com/psaintelligence/hlid/actions/workflows/project-tests.yml/badge.svg)](https://github.com/psaintelligence/hlid/actions/workflows/project-tests.yml)
+[![license](https://img.shields.io/github/license/psaintelligence/hlid.svg)](https://github.com/psaintelligence/hlid/blob/main/LICENSE)
 
-The HLID is a human-readable lexicographically sortable identifier that borrows 
-similar concepts from -
+Maintained by **[PSA Intelligence](https://github.com/psaintelligence)** — full documentation at **[psaintelligence.github.io/hlid](https://psaintelligence.github.io/hlid/)**.
 
- * ULID (Universally-Unique, Lexicographically-Sortable Identifier) - [github.com/ulid](https://github.com/ulid/spec)
- * UUID7 (Time-ordered UUID with millisecond precision) - [ietf.org](https://www.ietf.org/archive/id/draft-peabody-dispatch-new-uuid-format-04.html#name-uuid-version-7)
+The HLID is a zero-dependency, human-readable, lexicographically sortable identifier that borrows similar concepts from:
 
-HLIDs have the following properties -
+* ULID (Universally-Unique, Lexicographically-Sortable Identifier) — [github.com/ulid/spec](https://github.com/ulid/spec)
+* UUIDv7 (Time-ordered UUID with millisecond precision) — [RFC 9562](https://www.rfc-editor.org/rfc/rfc9562.html#name-uuid-version-7)
 
- * Time sortable
- * Human readable in UTC timezone
- * 10^4 seconds time resolution (tenth of milliseconds)
- * 8 bits of user-data (two hex chars)
- * 48 bits of nonce; optionally derived from a truncated hmac-sha256 (12x hex chars)
- * Can be swapped with UUID-type or ULID-type values
+HLIDs have the following properties:
 
-With all good things there are tradeoffs -
+* Time sortable
+* Human readable in UTC timezone
+* 10^-4 seconds time resolution (tenth of a millisecond)
+* 8 bits of user-data (two lowercase hex chars)
+* 48 bits of CSPRNG nonce (`secrets.token_hex(6)`); optionally derived from a truncated HMAC-SHA256 (12x hex chars)
+* Can be swapped with UUID-type or ULID-type values
+* Pure Python standard library (zero runtime dependencies, Python >= 3.10)
 
- * These values are not cryptographically secure for inputs into to strong 
-   crypto routines.
- * HLID can provide at best tenth-of-millisecond time resolution, whereas UUID7
-   provides 50 nanosecond resolution.
- * Because the HMAC is truncated, a larger secret value is enforced (128 bits).
+With all good things there are tradeoffs:
 
-For example a HLID value -
+* These values are not cryptographically secure for inputs into strong crypto routines.
+* HLID can provide at best tenth-of-millisecond time resolution, whereas UUIDv7 provides finer sub-millisecond granularity.
+* Because the HMAC is truncated, a larger secret value is enforced (at least 16 non-whitespace characters / 128 bits recommended).
+
+For example, an HLID value:
 
 ```text
     20241105-1108-5200-00ff-8fa646f09a7e
     ^        ^    ^ ^  ^ ^  ^
     |        |    | |  | |  |- 12x hex: nonce-value -or- hmac-value
     |        |    | |  | |- 2x hex: one byte of user-data; 2x hex chars
-    |        |    | |+ |- 4x digits: -10^4 seconds; tenth of millisecond
+    |        |    | |+ |- 4x digits: 10^-4 seconds; tenth of millisecond
     |        |    |- 2x digits: seconds
     |        |- 4x digits: hours and minutes
     |- 8x digits: year and month and day
-    
+
     All values are zero-padded when required.
 ```
 
-# Install
-```commandline
-pipx install hlid
+## Install
+
+```bash
+uv add hlid
 ```
 
-# Usage
+Or with `pip`:
+
+```bash
+pip install hlid
+```
+
+## Usage
 
 ### Example: HLID attributes
+
 ```python
 >>> from hlid import HLID
->>> hlid = HLID()
+>>> identifier = HLID()
 
->>> print(str(hlid))
+>>> print(str(identifier))
 20250213-1615-0320-9000-723da4092594
 
->>> print(f"{hlid.hex=}")
-hlid.hex='20250213161503209000723da4092594'
+>>> print(f"{identifier.hex=}")
+identifier.hex='20250213161503209000723da4092594'
 
->>> print(f"{hlid.age=}")
-hlid.age=0.000799
+>>> print(f"{identifier.age=}")
+identifier.age=0.000799
 
->>> print(f"{hlid.time=}")
-hlid.time=1739463303.209
+>>> print(f"{identifier.time=}")
+identifier.time=1739463303.209
 
->>> print(f"{hlid.datetime=}")
-hlid.datetime=datetime.datetime(2025, 2, 13, 16, 15, 3, 209000, tzinfo=datetime.timezone.utc)
+>>> print(f"{identifier.datetime=}")
+identifier.datetime=datetime.datetime(2025, 2, 13, 16, 15, 3, 209000, tzinfo=datetime.timezone.utc)
 ```
 
-
 ### Example: Handle existing HLID values
+
 ```python
 >>> from hlid import HLID
 
@@ -81,13 +89,13 @@ hlid.datetime=datetime.datetime(2025, 2, 13, 16, 15, 3, 209000, tzinfo=datetime.
 >>> assert hlid1.hex == hlid2.hex
 ```
 
-
 ### Example: HMAC signed HLIDs
+
 ```python
 >>> from hlid import hlid, HLID
->>> from uuid import uuid4
+>>> import secrets
 
->>> secret = uuid4().hex
+>>> secret = secrets.token_hex(16)
 >>> hlid_signed = hlid(secret=secret)
 
 >>> print(hlid_signed)
@@ -97,24 +105,24 @@ hlid.datetime=datetime.datetime(2025, 2, 13, 16, 15, 3, 209000, tzinfo=datetime.
 >>> print(hlid_test)
 20250213-1613-0211-8000-c199fc3695c5
 
->>> bad_secret = uuid4().hex
+>>> bad_secret = secrets.token_hex(16)
 >>> HLID(hlid_signed.hex, secret=bad_secret)
 Traceback (most recent call last):
   File "<stdin>", line 1, in <module>
-  File "/home/ndejong/.local/venvs/hlid/lib/python3.12/site-packages/hlid/__init__.py", line 65, in __init__
+  File "<site-packages>/hlid/__init__.py", line 106, in __init__
     raise ValueError("HLID fails HMAC check.")
 ValueError: HLID fails HMAC check.
-
 ```
 
 ### Example: User data byte
+
 ```python
 >>> from hlid import HLID
 
 >>> # Create HLID with custom user data
->>> hlid = HLID(user_data="ff")
->>> print(f"{hlid.user_data=}")
-hlid.user_data='ff'
+>>> identifier = HLID(user_data="ff")
+>>> print(f"{identifier.user_data=}")
+identifier.user_data='ff'
 
 >>> # Extract user data from existing HLID
 >>> existing = HLID("20250213-1615-0320-90ff-723da4092594")
@@ -123,6 +131,7 @@ existing.user_data='ff'
 ```
 
 ### Example: Sorting and comparison
+
 ```python
 >>> from hlid import HLID
 
@@ -137,16 +146,34 @@ existing.user_data='ff'
 ```
 
 ### Example: Creating HLIDs from specific datetimes
+
 ```python
 >>> from hlid import HLID
 >>> from datetime import datetime, timezone
 
 >>> # Create HLID for a specific point in time
 >>> dt = datetime(2024, 11, 5, 11, 8, 52, 520000, tzinfo=timezone.utc)
->>> hlid = HLID.from_datetime(dt)
->>> print(hlid)
+>>> identifier = HLID.from_datetime(dt)
+>>> print(identifier)
 20241105-1108-5252-0000-c8f3a1b2d4e5
 
->>> print(f"{hlid.datetime=}")
-hlid.datetime=datetime.datetime(2024, 11, 5, 11, 8, 52, 520000, tzinfo=datetime.timezone.utc)
+>>> print(f"{identifier.datetime=}")
+identifier.datetime=datetime.datetime(2024, 11, 5, 11, 8, 52, 520000, tzinfo=datetime.timezone.utc)
 ```
+
+## Development & Testing
+
+This repository uses isolated `uv` virtual environments via the `Makefile`:
+
+```bash
+make setup        # Create isolated venv and sync dev dependencies
+make lint         # Run ruff lint and format checks
+make typecheck    # Run basedpyright in strict mode
+make test         # Run pytest suite
+make smoke-wheel  # Build wheel and verify import in a throwaway venv
+make docs-build   # Build Zensical documentation (--clean --strict)
+```
+
+## License
+
+Licensed under the **MIT License** — see [LICENSE](LICENSE).
