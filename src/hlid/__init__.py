@@ -5,7 +5,7 @@ import secrets
 from datetime import datetime as dt_datetime
 from datetime import timezone
 
-__version__ = "0.2.3"
+__version__ = "0.2.4"
 __all__ = ["HLID", "hlid", "__version__"]
 
 _HLID_PATTERN = re.compile(r"[0-9]{8}-[0-9]{4}-[0-9]{4}-[0-9]{2}[0-9a-f]{2}-[0-9a-f]{12}")
