@@ -22,6 +22,8 @@ nav = [
 [project.theme]
 variant = "classic"
 language = "en"
+logo = "assets/img/hlid-logo.svg"
+favicon = "assets/img/hlid-favicon.svg"
 features = [
     "navigation.expand",
     "navigation.top",
