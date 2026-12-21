@@ -90,7 +90,8 @@ smoke-wheel: clean build
 	$(UV) venv $$tmpdir/venv \
 	&& $(UV) pip install --python $$tmpdir/venv/bin/python dist/hlid-*.whl \
 	&& echo "-> wheel install OK" \
-	&& $$tmpdir/venv/bin/python -c "from hlid import HLID, hlid, __version__; h = hlid(user_data='ab'); assert h.user_data == 'ab' and HLID(h.hex) == h; print('-> hlid', __version__, h)"
+	&& $$tmpdir/venv/bin/python -c "from hlid import HLID, HLIDGenerator, hlid, hlid_monotonic, __version__; h = hlid(user_data='ab'); assert h.user_data == 'ab' and HLID(h.hex) == h and HLID.from_uuid(h.to_uuid()) == h; m1, m2 = hlid_monotonic(), hlid_monotonic(); assert m1 < m2; print('-> hlid', __version__, h)" \
+	&& $$tmpdir/venv/bin/hlid --version
 
 clean:
 	rm -rf dist build *.egg-info src/*.egg-info

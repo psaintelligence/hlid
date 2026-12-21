@@ -28,11 +28,11 @@ def test_user_data_property_from_existing() -> None:
 
 def test_comparison_operators_sorting() -> None:
     """Test that HLIDs can be sorted chronologically."""
-    time.sleep(0.001)
+    time.sleep(0.002)
     hlid1 = HLID()
-    time.sleep(0.001)
+    time.sleep(0.002)
     hlid2 = HLID()
-    time.sleep(0.001)
+    time.sleep(0.002)
     hlid3 = HLID()
 
     # Test less than
@@ -56,11 +56,11 @@ def test_comparison_operators_sorting() -> None:
 
 def test_comparison_operators_with_list_sort() -> None:
     """Test that HLIDs can be sorted in a list."""
-    time.sleep(0.001)
+    time.sleep(0.002)
     hlid1 = HLID()
-    time.sleep(0.001)
+    time.sleep(0.002)
     hlid2 = HLID()
-    time.sleep(0.001)
+    time.sleep(0.002)
     hlid3 = HLID()
 
     # Shuffle the list
@@ -187,7 +187,7 @@ def test_comparison_mixed_signed_unsigned() -> None:
     """Test comparing signed and unsigned HLIDs (should work based on string value)."""
     secret = uuid.uuid4().hex
     hlid_unsigned = HLID()
-    time.sleep(0.001)
+    time.sleep(0.002)
     hlid_signed = HLID(secret=secret)
 
     # Should be comparable (unsigned came first chronologically)

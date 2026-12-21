@@ -34,10 +34,14 @@ classifiers = [
 ]
 dependencies = []
 
+[project.scripts]
+hlid = "hlid.__main__:main"
+
 [project.urls]
 Homepage = "https://github.com/psaintelligence/hlid"
 Repository = "https://github.com/psaintelligence/hlid"
 Documentation = "https://psaintelligence.github.io/hlid/"
+Changelog = "https://github.com/psaintelligence/hlid/blob/main/CHANGELOG.md"
 "Bug Tracker" = "https://github.com/psaintelligence/hlid/issues"
 
 [dependency-groups]

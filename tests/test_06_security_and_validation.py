@@ -1,6 +1,9 @@
+import copy
 import hmac
+import pickle
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
+from unittest.mock import ANY, patch
 
 import pytest
 
@@ -12,12 +15,12 @@ VALID_HLID = "20250101-1234-5678-00ff-1234567890ab"
 
 def test_public_exports() -> None:
     """Verify __all__ exposes the public API."""
-    assert hlid_module.__all__ == ["HLID", "hlid", "__version__"]
+    assert hlid_module.__all__ == ["HLID", "HLIDGenerator", "hlid", "hlid_monotonic", "__version__"]
     assert isinstance(__version__, str)
 
 
 def test_hmac_compare_digest_is_used(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Ensure HMAC verification uses timing-safe hmac.compare_digest."""
+    """Ensure HMAC verification uses timing-safe hmac.compare_digest and generation skips redundant checks."""
     calls: list[tuple[str, str]] = []
     real_compare = hmac.compare_digest
 
@@ -29,13 +32,30 @@ def test_hmac_compare_digest_is_used(monkeypatch: pytest.MonkeyPatch) -> None:
 
     secret = secrets.token_hex(16)
     signed = HLID(secret=secret)
+    assert len(calls) == 0
+
     verified = HLID(str(signed), secret=secret)
     assert verified == signed
-    assert len(calls) == 2
+    assert len(calls) == 1
 
     with pytest.raises(ValueError, match="HLID fails HMAC check"):
         _ = HLID(str(signed), secret=secrets.token_hex(16))
-    assert len(calls) == 3
+    assert len(calls) == 2
+
+
+def test_from_datetime_computes_hmac_once() -> None:
+    """HLID.from_datetime must compute the HMAC once without redundant re-verification."""
+    secret = secrets.token_hex(16)
+    dt = datetime(2025, 6, 15, 10, 20, 30, 450000, tzinfo=timezone.utc)
+    with (
+        patch.object(hmac, "new", wraps=hmac.new) as spy_new,
+        patch.object(hmac, "compare_digest", wraps=hmac.compare_digest) as spy_compare,
+    ):
+        signed = HLID.from_datetime(dt, user_data="ab", secret=secret)
+    assert spy_new.call_count == 1
+    assert spy_compare.call_count == 0
+    assert repr(signed) == f"HLID({signed})s"
+    assert HLID(str(signed), secret=secret) == signed
 
 
 def test_hmac_rejects_tampered_components() -> None:
@@ -85,12 +105,25 @@ def test_hmac_rejects_tampered_components() -> None:
         "20250101-+234-5678-00ff-1234567890ab",  # embedded plus sign
         "٢٠٢٥٠١٠١-1234-5678-00ff-1234567890ab",  # non-ASCII Unicode digits
         "20250101-1234-5678-00ff-12345678",  # 32 chars WITH hyphens (not valid hex)
+        "A" * 100_000,  # oversized malformed string
+        "00000101-0000-0000-0000-1234567890ab",  # year 0000
+        "19000229-1200-0000-0000-1234567890ab",  # non-leap century Feb 29
+        "20250431-1200-0000-0000-1234567890ab",  # invalid April 31
+        "20250001-1200-0000-0000-1234567890ab",  # month 00
+        "20250100-1200-0000-0000-1234567890ab",  # day 00
+        "20250101-1260-0000-0000-1234567890ab",  # minute 60
     ],
 )
 def test_strict_hlid_format_validation(bad_value: str) -> None:
     """Malformed HLID strings must fail strict regex validation."""
     with pytest.raises(ValueError, match="HLID invalid value"):
         _ = HLID(bad_value)
+
+
+def test_century_leap_year_2000_valid() -> None:
+    """2000-02-29 is a valid leap day."""
+    h = HLID("20000229-1200-0000-0000-1234567890ab")
+    assert h.datetime == datetime(2000, 2, 29, 12, 0, 0, tzinfo=timezone.utc)
 
 
 @pytest.mark.parametrize("bad_user_data", ["+1", "-1", " 1", "1 ", "1\n", "0g", "z0"])
@@ -104,7 +137,19 @@ def test_strict_user_data_validation(bad_user_data: str) -> None:
         _ = HLID.from_datetime(dt, user_data=bad_user_data)
 
 
-@pytest.mark.parametrize("bad_secret", ["", "   ", " " * 20, "\t\n" * 10, "short-secret-15"])
+@pytest.mark.parametrize(
+    "bad_secret",
+    [
+        "",
+        "   ",
+        " " * 20,
+        "\t\n" * 10,
+        "short-secret-15",
+        "a" + " " * 15,
+        "   short123   ",
+        "\t" * 10 + "abcdef",
+    ],
+)
 def test_empty_whitespace_and_short_secret_rejected(bad_secret: str) -> None:
     """Empty, whitespace-only, or <16 char secrets must raise ValueError everywhere."""
     with pytest.raises(ValueError, match="HLID secret too short"):
@@ -170,3 +215,116 @@ def test_hlid_helper_with_user_data_and_secret() -> None:
     assert h_both.user_data == "ef"
     assert repr(h_both) == f"HLID({h_both})s"
     assert HLID(h_both.hex, secret=secret) == h_both
+
+
+def test_reflected_equality_with_any() -> None:
+    """Returning NotImplemented from __eq__ enables reflected equality (e.g., unittest.mock.ANY)."""
+    h = HLID()
+    assert h == ANY
+    assert ANY == h  # noqa: SIM300
+
+
+def test_slots_prevent_arbitrary_attributes() -> None:
+    """HLID instances use __slots__ to reduce memory and disallow dynamic attributes."""
+    h = HLID()
+    attr = "extra"
+    with pytest.raises(AttributeError):
+        setattr(h, attr, 1)
+
+
+def test_pickle_and_copy_roundtrip() -> None:
+    """pickle (all protocols) and copy/deepcopy preserve value and _is_signed state."""
+    secret = secrets.token_hex(16)
+    for instance in (HLID(user_data="0a"), HLID(secret=secret, user_data="0b")):
+        for proto in range(pickle.HIGHEST_PROTOCOL + 1):
+            restored = pickle.loads(pickle.dumps(instance, protocol=proto))
+            assert restored == instance
+            assert str(restored) == str(instance)
+            assert repr(restored) == repr(instance)
+        for copied in (copy.copy(instance), copy.deepcopy(instance)):
+            assert copied == instance
+            assert str(copied) == str(instance)
+            assert repr(copied) == repr(instance)
+
+
+class _NaiveTzInfo(tzinfo):
+    def utcoffset(self, dt: datetime | None) -> timedelta | None:
+        return None
+
+    def dst(self, dt: datetime | None) -> timedelta | None:
+        return None
+
+    def tzname(self, dt: datetime | None) -> str | None:
+        return None
+
+
+def test_from_datetime_rejects_custom_naive_tzinfo() -> None:
+    """tzinfo subclasses returning utcoffset() == None are naive and must be rejected."""
+    dt = datetime(2025, 1, 1, 12, 0, 0, tzinfo=_NaiveTzInfo())
+    with pytest.raises(ValueError, match="timezone information"):
+        _ = HLID.from_datetime(dt)
+
+
+@pytest.mark.parametrize(
+    ("input_us", "expected_us"),
+    [
+        (0, 0),
+        (99, 0),
+        (123499, 123400),
+        (999999, 999900),
+    ],
+)
+def test_from_datetime_microsecond_truncation(input_us: int, expected_us: int) -> None:
+    """Sub-100us precision is truncated to 10^-4 second units."""
+    dt = datetime(2025, 5, 1, 12, 0, 0, input_us, tzinfo=timezone.utc)
+    assert HLID.from_datetime(dt).datetime.microsecond == expected_us
+
+
+def test_from_datetime_utc_rollover() -> None:
+    """Positive and negative UTC offsets crossing midnight/year boundaries convert accurately."""
+    dt_neg = datetime(2024, 12, 31, 22, 30, 0, tzinfo=timezone(timedelta(hours=-5)))
+    assert HLID.from_datetime(dt_neg).datetime == datetime(2025, 1, 1, 3, 30, 0, tzinfo=timezone.utc)
+
+    dt_pos = datetime(2025, 1, 1, 1, 15, 0, tzinfo=timezone(timedelta(hours=5)))
+    assert HLID.from_datetime(dt_pos).datetime == datetime(2024, 12, 31, 20, 15, 0, tzinfo=timezone.utc)
+
+
+def test_signed_determinism_vs_unsigned_randomness() -> None:
+    """Signed HLIDs are deterministic per (timestamp, user_data, secret); unsigned use CSPRNG."""
+    dt = datetime(2025, 6, 15, 10, 20, 30, 450000, tzinfo=timezone.utc)
+    secret = secrets.token_hex(16)
+    s1 = HLID.from_datetime(dt, user_data="ab", secret=secret)
+    s2 = HLID.from_datetime(dt, user_data="ab", secret=secret)
+    assert s1 == s2
+
+    u1 = HLID.from_datetime(dt, user_data="ab")
+    u2 = HLID.from_datetime(dt, user_data="ab")
+    assert u1 != u2
+
+
+def test_future_hlid_has_negative_age() -> None:
+    """HLIDs timestamped in the future report a negative age in seconds."""
+    future = datetime.now(timezone.utc) + timedelta(hours=1)
+    h = HLID.from_datetime(future)
+    assert h.age < 0
+
+
+def test_32_char_hex_edge_cases() -> None:
+    """32-char compact hex parsing must enforce case, calendar, and HMAC validation."""
+    secret = secrets.token_hex(16)
+    signed = HLID(secret=secret, user_data="cd")
+    hex_str = signed.hex
+    assert len(hex_str) == 32
+
+    with pytest.raises(ValueError, match="lowercase hex chars only"):
+        _ = HLID(hex_str.upper())
+
+    verified = HLID(hex_str, secret=secret)
+    assert verified == signed
+    assert repr(verified) == f"HLID({signed})s"
+
+    with pytest.raises(ValueError, match="HLID fails HMAC check"):
+        _ = HLID(hex_str, secret=secrets.token_hex(16))
+
+    with pytest.raises(ValueError, match="HLID invalid value"):
+        _ = HLID("202502291200000000001234567890ab")

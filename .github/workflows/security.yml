@@ -1,0 +1,21 @@
+name: security
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  security:
+    uses: psaintelligence/github-workflows-public/.github/workflows/security-python.yml@63984315028689243f03f73b3cd1cdddc4c69f44 # v1.2.0
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      security-events: write

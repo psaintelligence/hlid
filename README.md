@@ -20,14 +20,15 @@ HLIDs have the following properties:
 * 10^-4 seconds time resolution (tenth of a millisecond)
 * 8 bits of user-data (two lowercase hex chars)
 * 48 bits of CSPRNG nonce (`secrets.token_hex(6)`); optionally derived from a truncated HMAC-SHA256 (12x hex chars)
-* Can be swapped with UUID-type or ULID-type values
+* Can be stored in standard UUID `8-4-4-4-12` (128-bit hex) columns and parsed by generic UUID parsers (e.g., PostgreSQL `uuid`, Python `uuid.UUID`); note that version/variant nibbles carry timestamp digits, so strict RFC 4122/9562 UUIDv4-only validators will reject HLIDs
 * Pure Python standard library (zero runtime dependencies, Python >= 3.10)
 
 With all good things there are tradeoffs:
 
-* These values are not cryptographically secure for inputs into strong crypto routines.
-* HLID can provide at best tenth-of-millisecond time resolution, whereas UUIDv7 provides finer sub-millisecond granularity.
-* Because the HMAC is truncated, a larger secret value is enforced (at least 16 non-whitespace characters / 128 bits recommended).
+* These values are not cryptographically secure for inputs into strong crypto routines or session tokens.
+* HLID can provide at best tenth-of-millisecond (10^-4s) time resolution, whereas UUIDv7 provides finer sub-millisecond granularity.
+* Because the HMAC is truncated to 48 bits (12 hex chars), signing requires a secret of at least 16 non-whitespace characters (128 bits recommended) and is suitable only for online rate-limited tamper detection — not offline cryptographic proofs.
+* Signed HLIDs are deterministic within the same 100µs tick for identical `user_data` and `secret`; use distinct secrets (or `user_data` namespaces) across entity types to prevent cross-context replay.
 
 For example, an HLID value:
 
@@ -90,29 +91,68 @@ identifier.datetime=datetime.datetime(2025, 2, 13, 16, 15, 3, 209000, tzinfo=dat
 >>> assert hlid1.hex == hlid2.hex
 ```
 
-### Example: HMAC signed HLIDs
+### Example: HMAC signed HLIDs (`str` or `bytes` secrets and domain separation)
 
 ```python
 >>> from hlid import hlid, HLID
 >>> import secrets
 
->>> secret = secrets.token_hex(16)
->>> hlid_signed = hlid(secret=secret)
+>>> secret = secrets.token_bytes(16)  # str (>=16 non-whitespace chars) or bytes (>=16 bytes)
+>>> hlid_signed = hlid(secret=secret, context="orders")
 
->>> print(hlid_signed)
-20250213-1613-0211-8000-c199fc3695c5
+>>> print(hlid_signed.is_signed)
+True
 
->>> hlid_test = HLID(hlid_signed.hex, secret=secret)
->>> print(hlid_test)
-20250213-1613-0211-8000-c199fc3695c5
+>>> hlid_test = HLID.parse(hlid_signed.hex, secret=secret, context="orders")
+>>> assert hlid_test == hlid_signed
+>>> assert HLID.is_valid(str(hlid_signed), secret=secret, context="orders") is True
+>>> assert HLID.is_valid(str(hlid_signed), secret=secret, context="users") is False
+>>> assert HLID.parse(str(hlid_signed)).verify(secret, context="orders") is True
 
 >>> bad_secret = secrets.token_hex(16)
->>> HLID(hlid_signed.hex, secret=bad_secret)
+>>> HLID(hlid_signed.hex, secret=bad_secret, context="orders")
 Traceback (most recent call last):
   File "<stdin>", line 1, in <module>
-  File "<site-packages>/hlid/__init__.py", line 106, in __init__
-    raise ValueError("HLID fails HMAC check.")
+  ...
 ValueError: HLID fails HMAC check.
+```
+
+### Example: Monotonic generation & signed same-tick uniqueness
+
+```python
+>>> import secrets
+>>> from hlid import HLIDGenerator, hlid_monotonic
+
+>>> # Thread-safe unsigned monotonic HLIDs (strict ordering within the same 100us tick)
+>>> m1, m2 = hlid_monotonic(), hlid_monotonic()
+>>> assert m1 < m2
+
+>>> # Signed sequence mode rotates user_data across 00..ff (up to 256 IDs per 100us tick)
+>>> # Assign disjoint sequence_start..sequence_end ranges to shard across workers.
+>>> gen = HLIDGenerator(secret=secrets.token_bytes(16), context="events")
+>>> batch = [gen() for _ in range(300)]
+>>> assert len(set(batch)) == 300
+>>> assert all(batch[i] < batch[i + 1] for i in range(len(batch) - 1))
+```
+
+### Example: UUID, bytes, and int interoperability
+
+```python
+>>> from hlid import HLID
+
+>>> h = HLID(user_data="ab")
+>>> assert HLID.from_uuid(h.to_uuid()) == h
+>>> assert HLID.from_bytes(h.bytes) == h
+>>> assert HLID.from_int(h.int) == h
+```
+
+### Example: CLI
+
+```bash
+hlid new --monotonic --count 3
+hlid new --user-data ab --secret-env HLID_SECRET --context orders
+hlid inspect 20250213-1615-0320-90ab-723da4092594 --json
+hlid verify 20250213-1615-0320-90ab-723da4092594 --secret-env HLID_SECRET --context orders
 ```
 
 ### Example: User data byte
@@ -131,35 +171,51 @@ identifier.user_data='ff'
 existing.user_data='ff'
 ```
 
-### Example: Sorting and comparison
+### Example: Sorting, comparison, and hashability
 
 ```python
+>>> from datetime import datetime, timezone
 >>> from hlid import HLID
 
->>> # HLIDs are lexicographically sortable
->>> hlid1 = HLID()
->>> hlid2 = HLID()
->>> hlid3 = HLID()
+>>> # Deterministic chronological sorting (HLIDs have 100us resolution;
+>>> # two unsigned HLIDs created in the same tick break ties randomly)
+>>> hlid1 = HLID.from_datetime(datetime(2025, 2, 13, 16, 15, 3, 100000, tzinfo=timezone.utc))
+>>> hlid2 = HLID.from_datetime(datetime(2025, 2, 13, 16, 15, 3, 200000, tzinfo=timezone.utc))
+>>> hlid3 = HLID.from_datetime(datetime(2025, 2, 13, 16, 15, 3, 300000, tzinfo=timezone.utc))
 
 >>> assert hlid1 < hlid2 < hlid3
->>> sorted_hlids = sorted([hlid3, hlid1, hlid2])
->>> assert sorted_hlids == [hlid1, hlid2, hlid3]
+>>> assert sorted([hlid3, hlid1, hlid2]) == [hlid1, hlid2, hlid3]
+
+>>> # Callable shorthand returns the formatted string value
+>>> assert hlid1() == str(hlid1)
+
+>>> # Hashable: usable in sets and as dict keys
+>>> labels = {hlid1: "first", hlid2: "second"}
+>>> assert labels[HLID(hlid1.hex)] == "first"
+>>> assert len({hlid1, HLID(str(hlid1)), hlid2}) == 2
 ```
 
 ### Example: Creating HLIDs from specific datetimes
 
 ```python
+>>> import secrets
+>>> from datetime import datetime, timedelta, timezone
 >>> from hlid import HLID
->>> from datetime import datetime, timezone
 
->>> # Create HLID for a specific point in time
->>> dt = datetime(2024, 11, 5, 11, 8, 52, 520000, tzinfo=timezone.utc)
->>> identifier = HLID.from_datetime(dt)
->>> print(identifier)
-20241105-1108-5252-0000-c8f3a1b2d4e5
+>>> # Create HLID for a specific point in time (non-UTC offsets convert to UTC)
+>>> dt = datetime(2024, 11, 5, 16, 8, 52, 520000, tzinfo=timezone(timedelta(hours=5)))
+>>> identifier = HLID.from_datetime(dt, user_data="ab")
+>>> print(identifier.datetime)
+2024-11-05 11:08:52.520000+00:00
+>>> print(identifier.user_data)
+ab
 
->>> print(f"{identifier.datetime=}")
-identifier.datetime=datetime.datetime(2024, 11, 5, 11, 8, 52, 520000, tzinfo=datetime.timezone.utc)
+>>> # Signed HLIDs from a specific datetime are deterministic for (dt, user_data, secret)
+>>> secret = secrets.token_hex(16)
+>>> signed1 = HLID.from_datetime(dt, user_data="ab", secret=secret)
+>>> signed2 = HLID.from_datetime(dt, user_data="ab", secret=secret)
+>>> assert signed1 == signed2
+>>> assert HLID(signed1.hex, secret=secret) == signed1
 ```
 
 ## Development & Testing

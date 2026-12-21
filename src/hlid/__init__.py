@@ -1,16 +1,21 @@
+import builtins
 import hashlib
 import hmac
 import re
 import secrets
+import threading
+import uuid
 from datetime import datetime as dt_datetime
-from datetime import timezone
+from datetime import timedelta, timezone
 
-__version__ = "0.2.4"
-__all__ = ["HLID", "hlid", "__version__"]
+__version__ = "0.3.0"
+__all__ = ["HLID", "HLIDGenerator", "hlid", "hlid_monotonic", "__version__"]
 
 _HLID_PATTERN = re.compile(r"[0-9]{8}-[0-9]{4}-[0-9]{4}-[0-9]{2}[0-9a-f]{2}-[0-9a-f]{12}")
 _USER_DATA_HEX_PATTERN = re.compile(r"[0-9a-f]{2}")
 _MIN_SECRET_LENGTH = 16
+_MAX_NONCE_48 = 1 << 48
+_MAX_INT_128 = 1 << 128
 
 
 def _validate_user_data(user_data: str) -> None:
@@ -25,10 +30,22 @@ def _validate_user_data(user_data: str) -> None:
         raise ValueError(f"HLID user-data must contain only hex characters, got '{user_data}'.")
 
 
-def _validate_secret(secret: str) -> None:
-    """Validate that an HMAC signing secret is non-whitespace and at least 16 characters."""
-    if not secret.strip() or len(secret) < _MIN_SECRET_LENGTH:
+def _normalize_secret(secret: str | bytes) -> bytes:
+    """Validate and encode an HMAC signing secret (str or bytes, min length 16)."""
+    if isinstance(secret, bytes):
+        if len(secret) < _MIN_SECRET_LENGTH:
+            raise ValueError("HLID secret too short; must be 16 bytes or longer.")
+        return secret
+    if len(secret.strip()) < _MIN_SECRET_LENGTH:
         raise ValueError("HLID secret too short; must be 16 chars or longer.")
+    return secret.encode("utf-8")
+
+
+def _normalize_context(context: str | bytes) -> bytes:
+    """Encode an optional HMAC domain-separation context to bytes."""
+    if isinstance(context, bytes):
+        return context
+    return context.encode("utf-8")
 
 
 def _format_timestamp(dt_utc: dt_datetime, user_data: str) -> str:
@@ -43,20 +60,22 @@ def _format_timestamp(dt_utc: dt_datetime, user_data: str) -> str:
     )
 
 
-def _trunc_sha256_hmac_else_nonce(value: str, secret: str | None = None) -> str:
+def _trunc_sha256_hmac_else_nonce(value: str, secret: bytes | None = None, context: bytes = b"") -> str:
     """Generate a 12-hex-char CSPRNG nonce or truncated SHA-256 HMAC suffix."""
     if secret is None:
         return secrets.token_hex(6)  # 6 bytes = 12 lowercase hex chars
 
-    # First 12 lowercase hex chars of HMAC-SHA256
-    return hmac.new(secret.encode(), msg=value.encode(), digestmod=hashlib.sha256).hexdigest()[:12]
+    msg = value.encode("ascii") if not context else value.encode("ascii") + b"\x00" + context
+    return hmac.new(secret, msg=msg, digestmod=hashlib.sha256).hexdigest()[:12]
 
 
 class HLID:
     """
-    A human-readable twist on ULID/UUID values; A unique human-time-lexicographically sortable
-    identifier using the same form as a UUID4 which makes it possible to use with existing UUID4
-    systems such as database storage and validators.
+    A human-readable twist on ULID/UUID values; a unique human-time-lexicographically sortable
+    identifier using the standard UUID 8-4-4-4-12 (128-bit hex) layout compatible with generic
+    UUID database columns and parsers (such as PostgreSQL ``uuid`` and Python ``uuid.UUID``).
+    Because the version and variant nibbles carry timestamp digits, strict RFC 4122/9562
+    UUIDv4-only validators will reject HLIDs.
 
         20241105-1108-5200-00ff-8fa646f09a7e
         ^        ^    ^ ^  ^ ^  ^
@@ -71,17 +90,27 @@ class HLID:
     UUID4 comparison value: 1c21583a-9b17-11ef-99e9-d34117a8d86d
     """
 
+    __slots__ = ("_value", "_is_signed")
+
     _value: str
     _is_signed: bool
 
-    def __init__(self, value: str | None = None, secret: str | None = None, user_data: str = "00") -> None:
-        _validate_user_data(user_data)
-        if secret is not None:
-            _validate_secret(secret)
-
-        self._is_signed = False
-
+    def __init__(
+        self,
+        value: str | None = None,
+        secret: str | builtins.bytes | None = None,
+        user_data: str | None = None,
+        *,
+        context: str | builtins.bytes = b"",
+    ) -> None:
         if value is not None:
+            if user_data is not None:
+                raise ValueError("Cannot specify user_data when parsing an existing HLID value.")
+            secret_bytes = _normalize_secret(secret) if secret is not None else None
+            context_bytes = _normalize_context(context)
+
+            if len(value) not in (32, 36):
+                raise ValueError("HLID invalid value.")
             if value != value.lower():
                 raise ValueError("HLID invalid, be lowercase hex chars only.")
             if len(value) == 32 and "-" not in value:
@@ -89,23 +118,44 @@ class HLID:
             if not _HLID_PATTERN.fullmatch(value):
                 raise ValueError("HLID invalid value.")
             self._value = value
+            self._is_signed = False
+
+            try:
+                _ = self.datetime  # validate calendar date & time components before HMAC
+            except ValueError as err:
+                raise ValueError("HLID invalid value.") from err
+
+            if secret_bytes is not None:
+                hlid_ts, hlid_sign = self._value.rsplit("-", 1)
+                expected_hmac = _trunc_sha256_hmac_else_nonce(value=hlid_ts, secret=secret_bytes, context=context_bytes)
+                if not hmac.compare_digest(hlid_sign, expected_hmac):
+                    raise ValueError("HLID fails HMAC check.")
+                self._is_signed = True
         else:
+            effective_user_data = "00" if user_data is None else user_data
+            _validate_user_data(effective_user_data)
+            secret_bytes = _normalize_secret(secret) if secret is not None else None
+            context_bytes = _normalize_context(context)
+
             ts = dt_datetime.now(timezone.utc)
-            hlid_ts = _format_timestamp(ts, user_data)
-            hlid_ts_suffix = _trunc_sha256_hmac_else_nonce(value=hlid_ts, secret=secret)
+            hlid_ts = _format_timestamp(ts, effective_user_data)
+            hlid_ts_suffix = _trunc_sha256_hmac_else_nonce(value=hlid_ts, secret=secret_bytes, context=context_bytes)
             self._value = f"{hlid_ts}-{hlid_ts_suffix}"
+            self._is_signed = secret_bytes is not None
 
-        if secret is not None:
-            self._is_signed = True
-            hlid_ts, hlid_sign = self._value.rsplit("-", 1)
-            expected_hmac = _trunc_sha256_hmac_else_nonce(value=hlid_ts, secret=secret)
-            if not hmac.compare_digest(hlid_sign, expected_hmac):
-                raise ValueError("HLID fails HMAC check.")
+    @classmethod
+    def _from_parts(cls, value: str, *, is_signed: bool) -> "HLID":
+        """Construct an HLID instance from an already-validated canonical value."""
+        instance = cls.__new__(cls)
+        instance._value = value
+        instance._is_signed = is_signed
+        return instance
 
-        try:
-            _ = self.datetime  # validate calendar date & time components
-        except ValueError as err:
-            raise ValueError("HLID invalid value.") from err
+    def __getstate__(self) -> tuple[str, bool]:
+        return (self._value, self._is_signed)
+
+    def __setstate__(self, state: tuple[str, bool]) -> None:
+        self._value, self._is_signed = state
 
     def __call__(self) -> str:
         return self._value
@@ -126,7 +176,7 @@ class HLID:
         :return: True if both HLIDs have the same value, False otherwise
         """
         if not isinstance(other, HLID):
-            return False
+            return NotImplemented
         return self._value == other._value
 
     def __hash__(self) -> int:
@@ -186,6 +236,11 @@ class HLID:
         return self._value >= other._value
 
     @property
+    def is_signed(self) -> bool:
+        """Return True if this HLID was generated or verified with an HMAC secret."""
+        return self._is_signed
+
+    @property
     def hex(self) -> str:
         """
         Return the HLID as a string with the "-" removed.
@@ -193,6 +248,36 @@ class HLID:
         :return: 32-character lowercase hex string
         """
         return self._value.replace("-", "")
+
+    @property
+    def bytes(self) -> builtins.bytes:
+        """Return the 16-byte raw binary representation of the HLID."""
+        return builtins.bytes.fromhex(self.hex)
+
+    @property
+    def int(self) -> builtins.int:
+        """Return the 128-bit unsigned integer representation of the HLID."""
+        return builtins.int(self.hex, 16)
+
+    def to_uuid(self) -> uuid.UUID:
+        """Return the HLID represented as a standard ``uuid.UUID`` object."""
+        return uuid.UUID(self._value)
+
+    def verify(self, secret: str | builtins.bytes, *, context: str | builtins.bytes = b"") -> bool:
+        """
+        Verify this HLID's HMAC-SHA256 suffix using timing-safe comparison.
+
+        Does not mutate ``is_signed``.
+
+        :param secret: Signing secret (at least 16 non-whitespace chars or 16 bytes)
+        :param context: Optional domain-separation context used when signing
+        :return: True if the HMAC matches, False otherwise
+        """
+        secret_bytes = _normalize_secret(secret)
+        context_bytes = _normalize_context(context)
+        hlid_ts, hlid_sign = self._value.rsplit("-", 1)
+        expected_hmac = _trunc_sha256_hmac_else_nonce(value=hlid_ts, secret=secret_bytes, context=context_bytes)
+        return hmac.compare_digest(hlid_sign, expected_hmac)
 
     @property
     def user_data(self) -> str:
@@ -237,24 +322,98 @@ class HLID:
         :return: datetime object in UTC timezone
         """
         subsecond_str = self._value[16:18] + self._value[19:21]
-        subsecond_value = int(subsecond_str)
-
-        if subsecond_value > 9999:
-            raise ValueError(f"HLID subsecond value out of range: {subsecond_value} (max 9999)")
+        subsecond_value = builtins.int(subsecond_str)
 
         return dt_datetime(
-            year=int(self._value[0:4]),
-            month=int(self._value[4:6]),
-            day=int(self._value[6:8]),
-            hour=int(self._value[9:11]),
-            minute=int(self._value[11:13]),
-            second=int(self._value[14:16]),
+            year=builtins.int(self._value[0:4]),
+            month=builtins.int(self._value[4:6]),
+            day=builtins.int(self._value[6:8]),
+            hour=builtins.int(self._value[9:11]),
+            minute=builtins.int(self._value[11:13]),
+            second=builtins.int(self._value[14:16]),
             microsecond=subsecond_value * 100,
             tzinfo=timezone.utc,
         )
 
     @classmethod
-    def from_datetime(cls, dt: dt_datetime, user_data: str = "00", secret: str | None = None) -> "HLID":
+    def parse(
+        cls,
+        value: str,
+        secret: str | builtins.bytes | None = None,
+        *,
+        context: str | builtins.bytes = b"",
+    ) -> "HLID":
+        """Parse and validate an existing HLID string (hyphenated or 32-char compact hex)."""
+        return cls(value=value, secret=secret, context=context)
+
+    @classmethod
+    def is_valid(
+        cls,
+        value: str,
+        secret: str | builtins.bytes | None = None,
+        *,
+        context: str | builtins.bytes = b"",
+    ) -> bool:
+        """
+        Return True if ``value`` is a valid HLID (and matches ``secret``/``context`` if given).
+
+        Raises ``ValueError`` if ``secret`` itself is invalid (e.g. shorter than 16 chars/bytes)
+        so misconfigured callers fail loudly.
+        """
+        if secret is not None:
+            _ = _normalize_secret(secret)
+        try:
+            _ = cls(value=value, secret=secret, context=context)
+        except ValueError:
+            return False
+        return True
+
+    @classmethod
+    def from_uuid(
+        cls,
+        value: uuid.UUID,
+        secret: str | builtins.bytes | None = None,
+        *,
+        context: str | builtins.bytes = b"",
+    ) -> "HLID":
+        """Construct and validate an HLID from a ``uuid.UUID`` object."""
+        return cls(value=str(value), secret=secret, context=context)
+
+    @classmethod
+    def from_bytes(
+        cls,
+        data: builtins.bytes,
+        secret: str | builtins.bytes | None = None,
+        *,
+        context: str | builtins.bytes = b"",
+    ) -> "HLID":
+        """Construct and validate an HLID from exactly 16 raw bytes."""
+        if len(data) != 16:
+            raise ValueError(f"HLID bytes must be exactly 16 bytes, got {len(data)}.")
+        return cls(value=data.hex(), secret=secret, context=context)
+
+    @classmethod
+    def from_int(
+        cls,
+        value: builtins.int,
+        secret: str | builtins.bytes | None = None,
+        *,
+        context: str | builtins.bytes = b"",
+    ) -> "HLID":
+        """Construct and validate an HLID from a 128-bit unsigned integer."""
+        if isinstance(value, bool) or value < 0 or value >= _MAX_INT_128:
+            raise ValueError("HLID integer must be between 0 and 2^128 - 1.")
+        return cls(value=f"{value:032x}", secret=secret, context=context)
+
+    @classmethod
+    def from_datetime(
+        cls,
+        dt: dt_datetime,
+        user_data: str = "00",
+        secret: str | builtins.bytes | None = None,
+        *,
+        context: str | builtins.bytes = b"",
+    ) -> "HLID":
         """
         Create an HLID from a specific datetime object.
 
@@ -263,25 +422,137 @@ class HLID:
 
         :param dt: datetime object (will be converted to UTC if it has timezone info)
         :param user_data: Two-character lowercase hex string for user data (default "00")
-        :param secret: Optional secret for HMAC signing (must be 16+ characters)
+        :param secret: Optional secret for HMAC signing (min 16 non-whitespace chars or 16 bytes)
+        :param context: Optional domain-separation context for HMAC signing
         :return: New HLID instance with the specified datetime
         :raises ValueError: If datetime has no timezone info, user_data is invalid, or secret is too short
         """
-        if dt.tzinfo is None:
+        if dt.tzinfo is None or dt.tzinfo.utcoffset(dt) is None:
             raise ValueError("datetime must have timezone information (use timezone.utc or other tzinfo)")
 
         _validate_user_data(user_data)
-        if secret is not None:
-            _validate_secret(secret)
+        secret_bytes = _normalize_secret(secret) if secret is not None else None
+        context_bytes = _normalize_context(context)
 
         dt_utc = dt.astimezone(timezone.utc)
         hlid_ts = _format_timestamp(dt_utc, user_data)
-        hlid_ts_suffix = _trunc_sha256_hmac_else_nonce(value=hlid_ts, secret=secret)
-        hlid_value = f"{hlid_ts}-{hlid_ts_suffix}"
-
-        return cls(value=hlid_value, secret=secret)
+        hlid_ts_suffix = _trunc_sha256_hmac_else_nonce(value=hlid_ts, secret=secret_bytes, context=context_bytes)
+        return cls._from_parts(f"{hlid_ts}-{hlid_ts_suffix}", is_signed=secret_bytes is not None)
 
 
-def hlid(secret: str | None = None, user_data: str = "00") -> HLID:
+class HLIDGenerator:
+    """
+    Thread-safe monotonic HLID generator guaranteeing strict lexicographic ordering.
+
+    - **Unsigned mode** (``secret=None``): initializes the 48-bit suffix with a CSPRNG value
+      per 100µs tick and increments it for subsequent IDs within the same tick, advancing the
+      timestamp by 100µs if the 48-bit suffix overflows.
+    - **Signed sequence mode** (``secret`` set, ``user_data=None``): allocates ``user_data``
+      across ``sequence_start..sequence_end`` (default ``0..255``) per 100µs tick so rapid
+      signed IDs stay unique and strictly ordered without deterministic same-tick collisions.
+      Assign disjoint ranges to multiple workers to shard without coordination.
+    - **Signed fixed user-data mode** (``secret`` set, ``user_data`` set): preserves the fixed
+      ``user_data`` byte and advances the timestamp by 100µs for each same-tick ID.
+    """
+
+    __slots__ = (
+        "_lock",
+        "_secret",
+        "_context",
+        "_user_data",
+        "_sequence_start",
+        "_sequence_end",
+        "_last_dt",
+        "_last_nonce",
+        "_last_seq",
+    )
+
+    _lock: threading.Lock
+    _secret: bytes | None
+    _context: bytes
+    _user_data: str | None
+    _sequence_start: int
+    _sequence_end: int
+    _last_dt: dt_datetime | None
+    _last_nonce: int
+    _last_seq: int
+
+    def __init__(
+        self,
+        secret: str | bytes | None = None,
+        user_data: str | None = None,
+        *,
+        context: str | bytes = b"",
+        sequence_start: int = 0,
+        sequence_end: int = 255,
+    ) -> None:
+        if not (0 <= sequence_start <= sequence_end <= 255):
+            raise ValueError("sequence_start and sequence_end must satisfy 0 <= start <= end <= 255.")
+        self._secret = _normalize_secret(secret) if secret is not None else None
+        self._context = _normalize_context(context)
+        if user_data is not None:
+            _validate_user_data(user_data)
+        self._user_data = ("00" if user_data is None else user_data) if self._secret is None else user_data
+        self._sequence_start = sequence_start
+        self._sequence_end = sequence_end
+        self._lock = threading.Lock()
+        self._last_dt = None
+        self._last_nonce = 0
+        self._last_seq = sequence_start
+
+    def next(self) -> HLID:
+        """Generate and return the next strictly monotonic HLID."""
+        with self._lock:
+            now = dt_datetime.now(timezone.utc)
+            tick_dt = now.replace(microsecond=(now.microsecond // 100) * 100)
+
+            if self._secret is None:
+                assert self._user_data is not None
+                if self._last_dt is None or tick_dt > self._last_dt:
+                    self._last_dt = tick_dt
+                    self._last_nonce = secrets.randbits(48)
+                else:
+                    self._last_nonce += 1
+                    if self._last_nonce >= _MAX_NONCE_48:
+                        self._last_dt += timedelta(microseconds=100)
+                        self._last_nonce = secrets.randbits(48)
+                hlid_ts = _format_timestamp(self._last_dt, self._user_data)
+                return HLID._from_parts(f"{hlid_ts}-{self._last_nonce:012x}", is_signed=False)  # pyright: ignore[reportPrivateUsage]
+
+            if self._user_data is None:
+                if self._last_dt is None or tick_dt > self._last_dt:
+                    self._last_dt = tick_dt
+                    self._last_seq = self._sequence_start
+                else:
+                    self._last_seq += 1
+                    if self._last_seq > self._sequence_end:
+                        self._last_dt += timedelta(microseconds=100)
+                        self._last_seq = self._sequence_start
+                ud = f"{self._last_seq:02x}"
+                hlid_ts = _format_timestamp(self._last_dt, ud)
+                sig = _trunc_sha256_hmac_else_nonce(value=hlid_ts, secret=self._secret, context=self._context)
+                return HLID._from_parts(f"{hlid_ts}-{sig}", is_signed=True)  # pyright: ignore[reportPrivateUsage]
+
+            if self._last_dt is None or tick_dt > self._last_dt:
+                self._last_dt = tick_dt
+            else:
+                self._last_dt += timedelta(microseconds=100)
+            hlid_ts = _format_timestamp(self._last_dt, self._user_data)
+            sig = _trunc_sha256_hmac_else_nonce(value=hlid_ts, secret=self._secret, context=self._context)
+            return HLID._from_parts(f"{hlid_ts}-{sig}", is_signed=True)  # pyright: ignore[reportPrivateUsage]
+
+    def __call__(self) -> HLID:
+        return self.next()
+
+
+_DEFAULT_MONOTONIC_GENERATOR = HLIDGenerator()
+
+
+def hlid(secret: str | bytes | None = None, user_data: str = "00", *, context: str | bytes = b"") -> HLID:
     """Create and return a new HLID instance."""
-    return HLID(secret=secret, user_data=user_data)
+    return HLID(secret=secret, user_data=user_data, context=context)
+
+
+def hlid_monotonic() -> HLID:
+    """Create and return a new strictly monotonic unsigned HLID."""
+    return _DEFAULT_MONOTONIC_GENERATOR.next()
