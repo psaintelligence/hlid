@@ -1,4 +1,4 @@
-# PSA Intelligence HLID
+# HLID
 
 [![PyPI](https://img.shields.io/pypi/v/hlid.svg)](https://pypi.org/project/hlid/)
 [![Python](https://img.shields.io/pypi/pyversions/hlid.svg)](https://pypi.org/project/hlid/)
@@ -6,7 +6,7 @@
 [![Docs](https://github.com/psaintelligence/hlid/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/psaintelligence/hlid/actions/workflows/docs.yml)
 [![License](https://img.shields.io/github/license/psaintelligence/hlid.svg)](https://github.com/psaintelligence/hlid/blob/main/LICENSE)
 
-Maintained by **[PSA Intelligence](https://github.com/psaintelligence)** — full documentation at **[psaintelligence.github.io/hlid](https://psaintelligence.github.io/hlid/)**.
+Authored and maintained by **[PSA Intelligence Pte Ltd](https://www.psaintelligence.com)** — full documentation at **[psaintelligence.github.io/hlid](https://psaintelligence.github.io/hlid/)**.
 
 The HLID is a zero-dependency, human-readable, lexicographically sortable identifier that borrows similar concepts from:
 

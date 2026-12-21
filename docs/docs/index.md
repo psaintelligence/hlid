@@ -1,8 +1,8 @@
-# HLID: Human Lexicographically Sortable Identifier
+# HLID
 
 **HLID** is a zero-dependency Python library that generates human-readable, UTC time-ordered, lexicographically sortable identifiers in a standard UUID-compatible `8-4-4-4-12` layout.
 
-Maintained by **[PSA Intelligence](https://github.com/psaintelligence)**.
+Authored and maintained by **[PSA Intelligence Pte Ltd](https://www.psaintelligence.com)**.
 
 ## Format Overview
 
