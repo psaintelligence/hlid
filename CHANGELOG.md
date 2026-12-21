@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-21
+
+### Fixed
+- **ci:** Inlined the `publish-pypi` OIDC Trusted Publishing job directly inside `.github/workflows/publish.yml` and switched build/release steps to composable `python-build.yml` and `python-release.yml` callers from `psaintelligence/github-workflows-public@v1.3.0` (fixing the `invalid-publisher` failure caused by PyPI rejecting reusable-workflow `job_workflow_ref` OIDC claims on `v0.3.0`).
+- **ci:** Updated `project-tests.yml`, `security.yml`, and `docs.yml` callers to `psaintelligence/github-workflows-public@v1.3.0`.
+
 ## [0.3.0] - 2026-12-21
 
 ### Breaking Changes

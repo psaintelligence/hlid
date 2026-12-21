@@ -8,7 +8,7 @@ import uuid
 from datetime import datetime as dt_datetime
 from datetime import timedelta, timezone
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 __all__ = ["HLID", "HLIDGenerator", "hlid", "hlid_monotonic", "__version__"]
 
 _HLID_PATTERN = re.compile(r"[0-9]{8}-[0-9]{4}-[0-9]{4}-[0-9]{2}[0-9a-f]{2}-[0-9a-f]{12}")
