@@ -15,7 +15,7 @@ nav = [
         { "License" = "license.md" },
     ] },
     { "PyPI" = "https://pypi.org/project/hlid/" },
-    { "GitHub" = "https://github.com/psaintelligence/hlid" },
+    { "GitHub" = "https://github.com/psaintelligence" },
     { "PSA Intelligence" = "https://www.psaintelligence.com" },
 ]
 

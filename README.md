@@ -1,9 +1,10 @@
-# HLID: a Human Lexicographically (sortable) Identifier
+# PSA Intelligence HLID
 
-[![pypi](https://img.shields.io/pypi/v/hlid.svg)](https://pypi.org/project/hlid/)
-[![python](https://img.shields.io/pypi/pyversions/hlid.svg)](https://pypi.org/project/hlid/)
-[![project tests](https://github.com/psaintelligence/hlid/actions/workflows/project-tests.yml/badge.svg)](https://github.com/psaintelligence/hlid/actions/workflows/project-tests.yml)
-[![license](https://img.shields.io/github/license/psaintelligence/hlid.svg)](https://github.com/psaintelligence/hlid/blob/main/LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/hlid.svg)](https://pypi.org/project/hlid/)
+[![Python](https://img.shields.io/pypi/pyversions/hlid.svg)](https://pypi.org/project/hlid/)
+[![Tests](https://github.com/psaintelligence/hlid/actions/workflows/project-tests.yml/badge.svg?branch=main)](https://github.com/psaintelligence/hlid/actions/workflows/project-tests.yml)
+[![Docs](https://github.com/psaintelligence/hlid/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/psaintelligence/hlid/actions/workflows/docs.yml)
+[![License](https://img.shields.io/github/license/psaintelligence/hlid.svg)](https://github.com/psaintelligence/hlid/blob/main/LICENSE)
 
 Maintained by **[PSA Intelligence](https://github.com/psaintelligence)** — full documentation at **[psaintelligence.github.io/hlid](https://psaintelligence.github.io/hlid/)**.
 
