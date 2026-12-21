@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="HLID favicon">
-  <rect x="4" y="4" width="120" height="120" rx="26" fill="#673ab7" />
+  <rect x="4" y="4" width="120" height="120" rx="26" fill="#43a047" />
   <circle cx="43" cy="64" r="20" fill="none" stroke="#ffffff" stroke-width="8" />
   <path d="M43 52 V64 L52 70" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" />
   <line x1="75" y1="46" x2="88" y2="46" stroke="#ffffff" stroke-width="8.5" stroke-linecap="round" />

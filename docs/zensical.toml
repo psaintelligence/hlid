@@ -38,8 +38,8 @@ code = "Roboto Mono"
 
 [[project.theme.palette]]
 scheme = "default"
-primary = "deep purple"
-accent = "purple"
+primary = "green"
+accent = "green"
 
 [[project.extra.social]]
 icon = "fontawesome/brands/github"

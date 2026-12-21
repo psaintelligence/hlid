@@ -1,5 +1,11 @@
 # HLID
 
+[![PyPI](https://img.shields.io/pypi/v/hlid.svg)](https://pypi.org/project/hlid/)
+[![Python](https://img.shields.io/pypi/pyversions/hlid.svg)](https://pypi.org/project/hlid/)
+[![Tests](https://github.com/psaintelligence/hlid/actions/workflows/project-tests.yml/badge.svg?branch=main)](https://github.com/psaintelligence/hlid/actions/workflows/project-tests.yml)
+[![Docs](https://github.com/psaintelligence/hlid/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/psaintelligence/hlid/actions/workflows/docs.yml)
+[![License](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/psaintelligence/hlid/blob/main/LICENSE)
+
 **HLID** is a zero-dependency Python library that generates human-readable, UTC time-ordered, lexicographically sortable identifiers in a standard UUID-compatible `8-4-4-4-12` layout.
 
 Authored and maintained by **[PSA Intelligence Pte Ltd](https://www.psaintelligence.com)**.
