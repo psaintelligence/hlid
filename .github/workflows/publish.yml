@@ -19,7 +19,7 @@ jobs:
       contents: read
     with:
       coverage_package: hlid
-      smoke_command: "from hlid import HLID, hlid, hlid_monotonic, __version__; h = hlid(user_data='ab'); assert HLID.from_uuid(h.to_uuid()) == h and hlid_monotonic() < hlid_monotonic(); print('-> hlid', __version__, h)"
+      smoke_command: "from hlid import HLID, HLIDGenerator, hlid, hlid_monotonic, __version__; h = hlid(user_data='ab'); assert h.user_data == 'ab' and HLID(h.hex) == h and HLID.from_uuid(h.to_uuid()) == h; assert hlid_monotonic() < hlid_monotonic(); print('-> hlid', __version__, h)"
       smoke_cli: "hlid --version"
 
   build:

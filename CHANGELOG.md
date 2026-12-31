@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.2] - 2027-01-01
+
+### Fixed
+- Rejected `bool` values for `sequence_start` and `sequence_end` in `HLIDGenerator.__init__` for parity with `HLID.from_int`.
+- Updated `README.md` and `docs/docs/index.md` signing guidance to mention `context` domain separation and `HLIDGenerator`, added `test-cov` Makefile alias and docs cache cleanup, aligned `publish.yml` `smoke_command`, and added PSA Intelligence Pte Ltd copyright line in `LICENSE`.
+
 ## [0.3.1] - 2026-12-21
 
 ### Fixed

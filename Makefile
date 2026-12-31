@@ -3,7 +3,7 @@
 
 .PHONY: help \
 	setup sync \
-	test test-verbose coverage \
+	test test-verbose test-cov coverage \
 	lint format lint-fix typecheck \
 	build smoke-wheel clean \
 	docs-sync docs-build docs-serve
@@ -29,7 +29,8 @@ help:
 	@echo "Testing:"
 	@echo "  make test          - Run pytest suite"
 	@echo "  make test-verbose  - Run pytest verbosely"
-	@echo "  make coverage      - Run tests with coverage report (htmlcov/)"
+	@echo "  make test-cov      - Run tests with coverage report (htmlcov/)"
+	@echo "  make coverage      - Alias for test-cov"
 	@echo ""
 	@echo "Code Quality:"
 	@echo "  make lint          - Run ruff lint and format checks"
@@ -63,7 +64,7 @@ test:
 test-verbose:
 	$(UV) run --group dev pytest -v
 
-coverage:
+test-cov coverage:
 	$(UV) run --group dev pytest --cov=hlid --cov-report=term-missing --cov-report=html
 	@echo "Coverage report generated in htmlcov/"
 
@@ -96,7 +97,7 @@ smoke-wheel: clean build
 clean:
 	rm -rf dist build *.egg-info src/*.egg-info
 	find src tests -type d \( -name __pycache__ -o -name .pytest_cache -o -name .ruff_cache \) -prune -exec rm -rf {} +
-	rm -rf .pytest_cache .ruff_cache htmlcov .coverage
+	rm -rf .pytest_cache .ruff_cache htmlcov .coverage docs/site docs/.cache
 
 docs-sync:
 	cd docs && $(DOCS_UV) sync

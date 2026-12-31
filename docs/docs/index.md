@@ -34,7 +34,7 @@ All fields are zero-padded and lowercase so HLIDs sort chronologically as plain 
 - **Tradeoffs & Security Considerations:**
     - Not intended as cryptographic key material or session tokens; 10<sup>-4</sup>s resolution compared to UUIDv7's finer granularity.
     - Because the HMAC is truncated to 48 bits (12 hex chars), signing requires at least 16 non-whitespace characters (128 bits recommended) and is suited only for online rate-limited tamper detection, not offline cryptographic proofs.
-    - Signed HLIDs are deterministic within the same 100µs tick for identical `user_data` and `secret`; use distinct secrets (or `user_data` namespaces) across entity types to prevent cross-context replay.
+    - Signed HLIDs are deterministic within the same 100µs tick for identical `user_data`, `secret`, and `context`; use distinct `context` values (or secrets / `user_data` namespaces) across entity types to prevent cross-context replay, and use `HLIDGenerator` when same-tick signed uniqueness is required.
 
 ## Installation
 

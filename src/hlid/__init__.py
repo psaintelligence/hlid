@@ -8,7 +8,7 @@ import uuid
 from datetime import datetime as dt_datetime
 from datetime import timedelta, timezone
 
-__version__ = "0.3.1"
+__version__ = "0.3.2"
 __all__ = ["HLID", "HLIDGenerator", "hlid", "hlid_monotonic", "__version__"]
 
 _HLID_PATTERN = re.compile(r"[0-9]{8}-[0-9]{4}-[0-9]{4}-[0-9]{2}[0-9a-f]{2}-[0-9a-f]{12}")
@@ -486,7 +486,11 @@ class HLIDGenerator:
         sequence_start: int = 0,
         sequence_end: int = 255,
     ) -> None:
-        if not (0 <= sequence_start <= sequence_end <= 255):
+        if (
+            isinstance(sequence_start, bool)
+            or isinstance(sequence_end, bool)
+            or not (0 <= sequence_start <= sequence_end <= 255)
+        ):
             raise ValueError("sequence_start and sequence_end must satisfy 0 <= start <= end <= 255.")
         self._secret = _normalize_secret(secret) if secret is not None else None
         self._context = _normalize_context(context)

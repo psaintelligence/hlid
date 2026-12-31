@@ -32,20 +32,26 @@ def test_monotonic_generator_nonce_overflow_advances_tick() -> None:
     assert second.datetime >= first.datetime + timedelta(microseconds=100)
 
 
-def test_monotonic_generator_handles_clock_rollback(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_monotonic_generator_handles_clock_rollback() -> None:
     """Backwards system clock jumps must not break monotonicity."""
     t_future = datetime(2030, 1, 1, 12, 0, 0, 500000, tzinfo=timezone.utc)
-    t_past = datetime(2025, 1, 1, 12, 0, 0, 0, tzinfo=timezone.utc)
     gen = HLIDGenerator()
     dt_attr = "_last_dt"
     nonce_attr = "_last_nonce"
     setattr(gen, dt_attr, t_future)
     setattr(gen, nonce_attr, 42)
-    assert t_past < t_future
     nxt = gen.next()
     assert nxt.datetime >= t_future
     if nxt.datetime == t_future:
         assert nxt.hex.endswith("00000000002b")
+
+
+def test_generator_rejects_bool_sequence_bounds() -> None:
+    """HLIDGenerator rejects bool values for sequence_start/sequence_end."""
+    with pytest.raises(ValueError, match="sequence_start"):
+        HLIDGenerator(sequence_start=True)
+    with pytest.raises(ValueError, match="sequence_start"):
+        HLIDGenerator(sequence_end=False)
 
 
 def test_monotonic_generator_thread_safe() -> None:
@@ -233,6 +239,12 @@ def test_cli_version_new_inspect_verify(monkeypatch: pytest.MonkeyPatch, capsys:
 
     secret = secrets.token_hex(16)
     monkeypatch.setenv("HLID_TEST_SECRET", secret)
+
+    # default `hlid new` (non-monotonic, current UTC time)
+    rc = main(["new"])
+    assert rc == 0
+    default_created = capsys.readouterr().out.strip()
+    assert HLID.is_valid(default_created)
 
     # new with --datetime (Z suffix) and --secret-env and --context
     rc = main(

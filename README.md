@@ -28,7 +28,7 @@ With all good things there are tradeoffs:
 * These values are not cryptographically secure for inputs into strong crypto routines or session tokens.
 * HLID can provide at best tenth-of-millisecond (10^-4s) time resolution, whereas UUIDv7 provides finer sub-millisecond granularity.
 * Because the HMAC is truncated to 48 bits (12 hex chars), signing requires a secret of at least 16 non-whitespace characters (128 bits recommended) and is suitable only for online rate-limited tamper detection — not offline cryptographic proofs.
-* Signed HLIDs are deterministic within the same 100µs tick for identical `user_data` and `secret`; use distinct secrets (or `user_data` namespaces) across entity types to prevent cross-context replay.
+* Signed HLIDs are deterministic within the same 100µs tick for identical `user_data`, `secret`, and `context`; use distinct `context` values (or secrets / `user_data` namespaces) across entity types to prevent cross-context replay, and use `HLIDGenerator` when same-tick signed uniqueness is required.
 
 For example, an HLID value:
 
