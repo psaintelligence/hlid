@@ -98,3 +98,11 @@ alternate_style = true
 
 [project.markdown_extensions."pymdownx.tasklist"]
 custom_checkbox = true
+
+[project.plugins.llmstxt]
+full_output = "llms-full.txt"
+markdown_description = "Pure-stdlib Python library and CLI for HLID (Human Lexicographically sortable Identifier) with UUID-compatible formatting and optional HMAC-SHA256 signing, maintained by PSA Intelligence Pte Ltd."
+
+[project.plugins.llmstxt.sections]
+"Overview" = ["index.md"]
+"License" = ["license.md"]
