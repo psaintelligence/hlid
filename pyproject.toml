@@ -15,7 +15,7 @@ exclude-newer = "14 days ago"
 [project]
 name = "hlid"
 dynamic = ["version"]
-description = "HLID: a Human Lexicographically (sortable) Identifier"
+description = "Human-readable, lexicographically sortable, UUID-compatible identifier with optional HMAC-SHA256 signing."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"

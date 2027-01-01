@@ -2,7 +2,7 @@
 site_name = "PSA Intelligence HLID"
 site_url = "https://psaintelligence.github.io/hlid/"
 site_author = "PSA Intelligence Pte Ltd"
-site_description = "HLID: a Human Lexicographically (sortable) Identifier with UUID-compatible formatting and optional HMAC-SHA256 signing."
+site_description = "Human-readable, lexicographically sortable, UUID-compatible identifier with optional HMAC-SHA256 signing."
 repo_url = "https://github.com/psaintelligence/hlid"
 repo_name = "psaintelligence/hlid"
 copyright = "Copyright &copy; 2025 - 2026 PSA Intelligence Pte Ltd"
