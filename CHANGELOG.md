@@ -64,7 +64,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Hardened HMAC verification with timing-safe `hmac.compare_digest`.
 - Hardened format, `user_data`, and empty/short `secret` validation; switched nonce generation to `secrets.token_hex(6)`.
 - Fixed zero-padded formatting for years `< 1000`.
-- Migrated build backend to `hatchling` and package metadata to `psaintelligence` / `ndejong@psaintelligence.com` with 14-day `exclude-newer` policy.
+- Migrated build backend to `hatchling` and package metadata to `psaintelligence` / `contact@psaintelligence.com` with 14-day `exclude-newer` policy.
 
 ## [0.2.2] - 2026-01-05
 

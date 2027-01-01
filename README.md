@@ -6,9 +6,7 @@
 [![Docs](https://github.com/psaintelligence/hlid/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/psaintelligence/hlid/actions/workflows/docs.yml)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/psaintelligence/hlid/blob/main/LICENSE)
 
-Authored and maintained by **[PSA Intelligence Pte Ltd](https://www.psaintelligence.com)** — full documentation at **[psaintelligence.github.io/hlid](https://psaintelligence.github.io/hlid/)**.
-
-The HLID is a zero-dependency, human-readable, lexicographically sortable identifier that borrows similar concepts from:
+The HLID is a zero-dependency, human-readable, lexicographically sortable identifier ([documentation](https://psaintelligence.github.io/hlid/)) that borrows similar concepts from:
 
 * ULID (Universally-Unique, Lexicographically-Sortable Identifier) — [github.com/ulid/spec](https://github.com/ulid/spec)
 * UUIDv7 (Time-ordered UUID with millisecond precision) — [RFC 9562](https://www.rfc-editor.org/rfc/rfc9562.html#name-uuid-version-7)
@@ -233,4 +231,4 @@ make docs-build   # Build Zensical documentation (--clean --strict)
 
 ## License
 
-Licensed under the **MIT License** — see [LICENSE](LICENSE).
+MIT License — see [LICENSE](LICENSE). [PSA Intelligence Pte Ltd](https://www.psaintelligence.com).

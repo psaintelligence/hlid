@@ -19,7 +19,7 @@ description = "HLID: a Human Lexicographically (sortable) Identifier"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
-authors = [{ name = "Nicholas de Jong", email = "ndejong@psaintelligence.com" }]
+authors = [{ name = "PSA Intelligence Pte Ltd", email = "contact@psaintelligence.com" }]
 keywords = ["HLID", "UUID", "ULID", "Sortable"]
 classifiers = [
     "Intended Audience :: Developers",
